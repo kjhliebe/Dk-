@@ -783,11 +783,11 @@
           <div class="cell"><span class="k">수온</span><b>${fmtNum(snap.sst, 1)}<i>°C</i></b><em>해수면 온도</em></div>
           <div class="cell"><span class="k">바람</span><b>${snap.windDir != null ? C.compass16(snap.windDir) : '--'} ${fmtNum(snap.wind, 1)}<i>m/s</i></b><em>돌풍 ${fmtNum(snap.gust, 1)}</em></div>
           <div class="cell"><span class="k">파고</span><b>${fmtNum(snap.wave, 2)}<i>m</i></b><em>주기 ${fmtNum(snap.wavePeriod, 1)}초</em></div>
-          <div class="cell"><span class="k">너울</span><b>${fmtNum(snap.swell, 2)}<i>m</i></b><em>${snap.swellDir != null ? C.compass16(snap.swellDir) : '--'} · ${fmtNum(snap.swellPeriod, 1)}초</em></div>
-          <div class="cell"><span class="k">해류</span><b>${snap.cur != null ? fmtNum(snap.cur, 2) : '--'}<i>m/s</i></b><em>${snap.curDir != null ? C.compass16(snap.curDir) + ' 방향' : '유속 없음'}</em></div>
+          <div class="cell"><span class="k">너울</span><b>${fmtNum(snap.swell, 2)}<i>m</i></b><em>${snap.swellDir != null ? C.compass16(snap.swellDir) + '에서' : '--'} · ${fmtNum(snap.swellPeriod, 1)}초</em></div>
+          <div class="cell"><span class="k">해류</span><b>${snap.cur != null ? fmtNum(snap.cur, 2) : '--'}<i>m/s</i></b><em>${snap.curDir != null ? C.compass16(snap.curDir) + '쪽으로' : '유속 없음'}</em></div>
           <div class="cell"><span class="k">기압</span><b>${fmtNum(snap.press, 0)}<i>hPa</i></b><em>${dp == null ? '--' : (dp > 0 ? '+' : '') + fmtNum(dp, 1) + ' (3시간)'}</em></div>
           <div class="cell"><span class="k">달</span><b>${fmtNum(moon.illumination, 0)}<i>%</i></b><em>${C.phaseName(moon.age)}</em></div>
-          <div class="cell"><span class="k">월출/월몰</span><b>${ms.rise ? C.hhmm(ms.rise) : '--'}<i>/${ms.set ? C.hhmm(ms.set) : '--'}</i></b><em>${C.phaseName(moon.age)}</em></div>
+          <div class="cell"><span class="k">월출/월몰</span><b>${ms.rise ? C.hhmm(ms.rise) : '--'}<i>/${ms.set ? C.hhmm(ms.set) : '--'}</i></b><em>월령 ${fmtNum(moon.age, 1)}일</em></div>
           <div class="cell"><span class="k">기온</span><b>${fmtNum(snap.temp, 1)}<i>°C</i></b><em>체감 ${fmtNum(snap.feels, 1)}° · ${WEATHER_TEXT[snap.code] || '--'}</em></div>
         </div>
         <p class="fine">낚시 컨디션 ${score.score}점(${score.label}) · ${score.reasons.join(', ')}</p>
