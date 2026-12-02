@@ -64,7 +64,8 @@
   let markers = [];
   let canvas = null;
   let ctx = null;
-  let rainLayer = null;
+  let flowCanvas = null;
+  let flowCtx = null;
   let rainTimer = null;
   let myMarker = null;
   let toastTimer = null;
@@ -364,12 +365,32 @@
     canvas.className = 'vector-layer';
     map.getContainer().appendChild(canvas);
     ctx = canvas.getContext('2d');
-    map.on('move zoom resize viewreset moveend zoomend', () => { resizeCanvas(); drawVectors(); });
+
+    // 흐름(파티클) 전용 캔버스 — 정적 화살표 아래에 깔아 매 프레임 지워도 화살표는 남는다
+    flowCanvas = document.createElement('canvas');
+    flowCanvas.className = 'flow-layer';
+    map.getContainer().appendChild(flowCanvas);
+    flowCtx = flowCanvas.getContext('2d');
+
+    // 파티클은 화면 좌표로 움직이므로, 지도를 끌거나 확대하는 동안은 멈추고
+    // 조작이 끝난 뒤 그 화면 기준으로 다시 뿌린다.
+    map.on('movestart zoomstart', () => flowPause(true));
+    map.on('move zoom', () => { resizeCanvas(); drawVectors(); });
+    map.on('moveend zoomend resize viewreset', () => {
+      resizeCanvas();
+      drawVectors();
+      flowRebuild(true);
+      flowPause(false);
+    });
     map.on('zoomend', () => { applyZoomClass(); updateMarkers(); });
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
-    window.addEventListener('resize', () => { resizeCanvas(); drawVectors(); });
-    setTimeout(() => { resizeCanvas(); drawVectors(); }, 300);
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      drawVectors();
+      flowRebuild(true);
+    });
+    setTimeout(() => { resizeCanvas(); drawVectors(); flowRebuild(true); }, 300);
   }
 
   function fitBusan() {
@@ -393,8 +414,11 @@
     if (!canvas || !map) return;
     const size = map.getSize();
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = size.x * dpr;
-    canvas.height = size.y * dpr;
+    const pw = Math.round(size.x * dpr);
+    const ph = Math.round(size.y * dpr);
+    if (canvas.width === pw && canvas.height === ph) return; // 크기가 같으면 버퍼 재할당 없이 넘어간다
+    canvas.width = pw;
+    canvas.height = ph;
     canvas.style.width = size.x + 'px';
     canvas.style.height = size.y + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -499,21 +523,424 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * 비 레이어 (RainViewer, 키 없음)
+   * 흐름 애니메이션 — 바람 · 해류 파티클
+   *
+   *  · 지점 7곳의 풍향·풍속(해류는 유향·유속)을 거리 가중(IDW)으로 보간해
+   *    화면 어디서든 흐름 벡터를 얻는다.
+   *  · 파티클은 화면 좌표로 흐르고, 최근 위치 배열로 꼬리 잔상을 그린다.
+   *  · 속도는 실제 초 단위(dt)로 적분하므로 시간 슬라이더를 움직이면
+   *    다음 프레임부터 새 풍향·풍속으로 바뀐다.
    * ------------------------------------------------------------------ */
+  const TRAIL = 18;              // 꼬리 길이(프레임)
+  const FLOW_STEP = 1 / 30;      // 시뮬레이션 스텝(초) — 30fps 고정
+  const IDW_EPS = 0.0009;        // 보간 평활(약 3km)
+  const WIND_K = 14;             // m/s → px/s (보기 좋은 배율)
+  const CUR_K = 110;             // m/s → px/s
+  const WIND_STYLES = [
+    { c: '96,146,186', a1: 0.14, a2: 0.44, w: 1.0 },
+    { c: '44,106,163', a1: 0.16, a2: 0.56, w: 1.25 },
+    { c: '16,66,116', a1: 0.19, a2: 0.68, w: 1.5 }
+  ];
+  const CUR_STYLES = [
+    { c: '22,158,168', a1: 0.15, a2: 0.48, w: 1.5 },
+    { c: '6,110,126', a1: 0.19, a2: 0.64, w: 1.9 }
+  ];
+
+  const FLOW = {
+    w: 0, h: 0, dpr: 1,
+    proj: null,                  // 화면 좌표 ↔ 위경도 (근사 아핀)
+    samples: { wind: [], cur: [] },
+    wind: [], cur: [],
+    t0: 0,
+    raf: 0, running: false, paused: false,
+    last: 0, acc: 0,
+    frames: 0, msAcc: 0, fps: 0, degrade: 0
+  };
+  const SEA_LL = POINTS.map((p) => p.sea);
+  const _vec = { u: 0, v: 0, spd: 0 };
+
+  /** 두 벡터장 표본을 거리 가중(1/d²)으로 보간 */
+  function sampleVec(samples, lat, lon, out) {
+    const cf = Math.cos(lat * Math.PI / 180);
+    let wsum = 0, us = 0, vs = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      const dlon = (lon - s.lon) * cf;
+      const dlat = lat - s.lat;
+      const w = 1 / (dlon * dlon + dlat * dlat + IDW_EPS);
+      wsum += w;
+      us += s.u * w;
+      vs += s.v * w;
+    }
+    if (!wsum) { out.u = 0; out.v = 0; out.spd = 0; return out; }
+    out.u = us / wsum;
+    out.v = vs / wsum;
+    out.spd = Math.sqrt(out.u * out.u + out.v * out.v);
+    return out;
+  }
+
+  /** 현재 선택 시각의 바람·해류 표본 */
+  function flowSamples() {
+    const wind = [];
+    const cur = [];
+    if (!state.forecast) return { wind, cur };
+    const idx = absIndex();
+    POINTS.forEach((p, i) => {
+      const s = pointAt(i, idx);
+      if (!s) return;
+      if (s.wind != null && s.windDir != null) {
+        const b = ((s.windDir + 180) % 360) * Math.PI / 180; // 바람이 가는 방향
+        wind.push({ lat: p.sea[0], lon: p.sea[1], u: Math.sin(b) * s.wind, v: Math.cos(b) * s.wind, spd: s.wind });
+      }
+      if (s.cur != null && s.curDir != null) {
+        const b = s.curDir * Math.PI / 180;                  // 해류가 가는 방향
+        cur.push({ lat: p.sea[0], lon: p.sea[1], u: Math.sin(b) * s.cur, v: Math.cos(b) * s.cur, spd: s.cur });
+      }
+    });
+    return { wind, cur };
+  }
+
+  function flowTarget() {
+    const area = (FLOW.w || 390) * (FLOW.h || 844);
+    return Math.max(250, Math.min(400, Math.round(area / 950)));
+  }
+
+  function resizeFlowCanvas() {
+    if (!flowCanvas || !map) return;
+    const size = map.getSize();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pw = Math.round(size.x * dpr);
+    const ph = Math.round(size.y * dpr);
+    if (flowCanvas.width === pw && flowCanvas.height === ph) return;
+    flowCanvas.width = pw;
+    flowCanvas.height = ph;
+    flowCanvas.style.width = size.x + 'px';
+    flowCanvas.style.height = size.y + 'px';
+    FLOW.dpr = dpr;
+    flowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function newParticle() {
+    return {
+      x: 0, y: 0, n: 0, age: 0, life: 1.5, lv: 0,
+      hx: new Float32Array(TRAIL), hy: new Float32Array(TRAIL)
+    };
+  }
+
+  function resetParticle(p) {
+    p.n = 0;
+    p.age = 0;
+    p.life = 1.6 + Math.random() * 2.6;
+    p.hx.fill(p.x);
+    p.hy.fill(p.y);
+  }
+
+  function respawnWind(p) {
+    p.x = Math.random() * FLOW.w;
+    p.y = Math.random() * FLOW.h;
+    resetParticle(p);
+  }
+
+  /** 해수 예보 지점 주변 바다에 뿌린다(육지로는 해류를 그리지 않는다) */
+  function respawnCur(p) {
+    const proj = FLOW.proj;
+    if (!proj) return respawnWind(p);
+    for (let k = 0; k < 5; k++) {
+      const s = SEA_LL[(Math.random() * SEA_LL.length) | 0];
+      const ang = Math.random() * Math.PI * 2;
+      const rad = Math.sqrt(Math.random()) * 0.058;
+      const lat = s[0] + Math.sin(ang) * rad * 0.8;
+      const lon = s[1] + Math.cos(ang) * rad;
+      const x = (lon - proj.lon0) / proj.dLon;
+      const y = (lat - proj.lat0) / proj.dLat;
+      if (x > -20 && x < FLOW.w + 20 && y > -20 && y < FLOW.h + 20) {
+        p.x = x;
+        p.y = y;
+        return resetParticle(p);
+      }
+    }
+    return respawnWind(p);
+  }
+
+  function resizeList(list, want, seed) {
+    while (list.length > want) list.pop();
+    while (list.length < want) {
+      const p = newParticle();
+      seed(p);
+      list.push(p);
+    }
+  }
+
+  function flowCounts() {
+    const total = flowTarget();
+    const wantWind = Math.round(total * 0.72);
+    resizeList(FLOW.wind, wantWind, respawnWind);
+    resizeList(FLOW.cur, total - wantWind, respawnCur);
+  }
+
+  function flowRebuild(reseed) {
+    if (!map || !flowCtx) return;
+    const size = map.getSize();
+    if (!size || !size.x || !size.y) return;
+    resizeFlowCanvas();
+    FLOW.w = size.x;
+    FLOW.h = size.y;
+    const a = map.containerPointToLatLng([0, 0]);
+    const b = map.containerPointToLatLng([size.x, size.y]);
+    FLOW.proj = {
+      lat0: a.lat, lon0: a.lng,
+      dLat: (b.lat - a.lat) / size.y,
+      dLon: (b.lng - a.lng) / size.x
+    };
+    FLOW.samples = flowSamples();
+    FLOW.t0 = performance.now();
+    if (reseed) {
+      for (let i = 0; i < FLOW.wind.length; i++) respawnWind(FLOW.wind[i]);
+      for (let i = 0; i < FLOW.cur.length; i++) respawnCur(FLOW.cur[i]);
+    }
+  }
+
+  function stepList(list, kind, dt, t) {
+    const proj = FLOW.proj;
+    const isWind = kind === 'wind';
+    const samples = isWind ? FLOW.samples.wind : FLOW.samples.cur;
+    if (!samples.length || !proj) return;
+    const k = isWind ? WIND_K : CUR_K;
+    const minSpd = isWind ? 1.2 : 0.06;
+    const w = FLOW.w, h = FLOW.h;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      const lat = proj.lat0 + p.y * proj.dLat;
+      const lon = proj.lon0 + p.x * proj.dLon;
+      sampleVec(samples, lat, lon, _vec);
+      const spd = _vec.spd;
+      const spdEff = Math.max(spd, minSpd);
+      const f = (k * spdEff) / (spd || 1);
+      let vx = _vec.u * f;
+      let vy = _vec.v * f;
+      // 아주 약한 난류 — 흐름이 한 방향으로만 곧게 뻗지 않게(방향 ±10° 이내)
+      const rot = Math.sin(p.y * 0.035 + t * 0.9) * Math.cos(p.x * 0.028 - t * 0.63) * 0.18;
+      const ca = Math.cos(rot), sa = Math.sin(rot);
+      const rx = vx * ca - vy * sa;
+      const ry = vx * sa + vy * ca;
+      const pulse = 1 + Math.sin(p.x * 0.021 + t * 1.1) * Math.cos(p.y * 0.026 - t * 0.85) * 0.07;
+      vx = rx * pulse;
+      vy = ry * pulse;
+
+      p.x += vx * dt;
+      p.y += vy * dt;
+      p.age += dt;
+      p.lv = isWind
+        ? (spdEff < 2.6 ? 0 : spdEff < 5.2 ? 1 : 2)
+        : (spd < 0.15 ? 0 : 1);
+
+      p.hx.copyWithin(0, 1);
+      p.hx[TRAIL - 1] = p.x;
+      p.hy.copyWithin(0, 1);
+      p.hy[TRAIL - 1] = p.y;
+      if (p.n < TRAIL) p.n++;
+
+      if (p.age > p.life || p.x < -30 || p.x > w + 30 || p.y < -30 || p.y > h + 30) {
+        if (isWind) respawnWind(p); else respawnCur(p);
+      }
+    }
+  }
+
+  function resetTrails(list) {
+    for (let i = 0; i < list.length; i++) list[i].n = 0;
+  }
+
+  function pushTrail(bucket, p, from, to) {
+    let started = false;
+    for (let k = from; k < to; k++) {
+      const x = p.hx[k];
+      const y = p.hy[k];
+      if (x < -40 || y < -40 || x > FLOW.w + 40 || y > FLOW.h + 40) { started = false; continue; }
+      if (!started) { bucket.push(NaN, x, y); started = true; }
+      else bucket.push(x, y);
+    }
+  }
+
+  function drawTrails(list, styles) {
+    const SEG = 3; // 꼬리 → 머리로 세 단계 밝기
+    const buckets = [];
+    for (let i = 0; i < styles.length * SEG; i++) buckets.push([]);
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (p.n < 2) continue;
+      const lv = Math.min(styles.length - 1, p.lv);
+      const first = TRAIL - p.n;
+      const t1 = Math.min(TRAIL - 1, first + Math.ceil(p.n / 3));
+      const t2 = Math.min(TRAIL - 1, first + Math.ceil(p.n * 2 / 3));
+      pushTrail(buckets[lv * SEG], p, first, t1);
+      pushTrail(buckets[lv * SEG + 1], p, t1, t2);
+      pushTrail(buckets[lv * SEG + 2], p, t2, TRAIL);
+    }
+    for (let i = 0; i < buckets.length; i++) {
+      const arr = buckets[i];
+      if (!arr.length) continue;
+      const st = styles[(i / SEG) | 0];
+      const seg = i % SEG;
+      const alpha = seg === 2 ? st.a2 : seg === 1 ? st.a1 : st.a1 * 0.55;
+      flowCtx.strokeStyle = `rgba(${st.c},${alpha})`;
+      flowCtx.lineWidth = st.w;
+      flowCtx.lineCap = 'round';
+      flowCtx.lineJoin = 'round';
+      flowCtx.beginPath();
+      let move = true;
+      for (let k = 0; k < arr.length; k++) {
+        const v = arr[k];
+        if (v !== v) { move = true; continue; }
+        const y = arr[k + 1];
+        k++;
+        if (move) { flowCtx.moveTo(v, y); move = false; }
+        else flowCtx.lineTo(v, y);
+      }
+      flowCtx.stroke();
+    }
+  }
+
+  function flowTick(dt) {
+    if (!flowCtx || !FLOW.samples) return;
+    flowCtx.clearRect(0, 0, FLOW.w, FLOW.h);
+    const t = (performance.now() - FLOW.t0) / 1000;
+    const cur = state.layers.current;
+    const wind = state.layers.wind;
+    if (cur) { stepList(FLOW.cur, 'cur', dt, t); drawTrails(FLOW.cur, CUR_STYLES); }
+    else resetTrails(FLOW.cur);
+    if (wind) { stepList(FLOW.wind, 'wind', dt, t); drawTrails(FLOW.wind, WIND_STYLES); }
+    else resetTrails(FLOW.wind);
+  }
+
+  function flowFrame(ts) {
+    FLOW.raf = 0;
+    if (!FLOW.running) return;
+    FLOW.raf = requestAnimationFrame(flowFrame);
+    if (!FLOW.last) FLOW.last = ts;
+    let dtReal = (ts - FLOW.last) / 1000;
+    FLOW.last = ts;
+    if (dtReal > 0.25) dtReal = 0.25;
+
+    FLOW.frames++;
+    FLOW.msAcc += dtReal * 1000;
+    if (FLOW.msAcc >= 1000) {
+      FLOW.fps = Math.round(FLOW.frames * 1000 / FLOW.msAcc);
+      FLOW.frames = 0;
+      FLOW.msAcc = 0;
+      // 느린 기기(카카오톡 인앱 등)에서는 파티클 수를 줄여 끊김을 막는다
+      if (FLOW.fps < 24 && FLOW.degrade < 3) {
+        FLOW.degrade++;
+        if (FLOW.wind.length > 150) FLOW.wind.length = Math.max(150, Math.floor(FLOW.wind.length * 0.82));
+        if (FLOW.cur.length > 60) FLOW.cur.length = Math.max(60, Math.floor(FLOW.cur.length * 0.82));
+      }
+    }
+
+    if (FLOW.paused || document.hidden) return;
+    FLOW.acc += dtReal;
+    if (FLOW.acc < FLOW_STEP) return;
+    const dt = Math.min(FLOW.acc, 0.08);
+    FLOW.acc = 0;
+    flowTick(dt);
+  }
+
+  function flowStart() {
+    if (!map || !flowCanvas || !state.forecast) return;
+    if (document.hidden || FLOW.running) return;
+    flowRebuild(false);
+    if (!FLOW.wind.length && !FLOW.cur.length) flowCounts();
+    FLOW.running = true;
+    FLOW.paused = false;
+    FLOW.last = 0;
+    FLOW.acc = 0;
+    FLOW.raf = requestAnimationFrame(flowFrame);
+  }
+
+  function flowStop() {
+    FLOW.running = false;
+    FLOW.paused = false;
+    if (FLOW.raf) { cancelAnimationFrame(FLOW.raf); FLOW.raf = 0; }
+    if (flowCtx) flowCtx.clearRect(0, 0, FLOW.w, FLOW.h);
+  }
+
+  function flowPause(on) {
+    FLOW.paused = !!on;
+    if (on) {
+      if (flowCtx) flowCtx.clearRect(0, 0, FLOW.w, FLOW.h);
+      resetTrails(FLOW.wind);
+      resetTrails(FLOW.cur);
+    } else {
+      FLOW.last = 0;
+      FLOW.acc = 0;
+    }
+  }
+
+  /** 자료·시간대가 바뀔 때: 흐름장 다시 만들고 루프 유지 */
+  function flowSync() {
+    if (!state.forecast) { flowStop(); return; }
+    flowRebuild(false);
+    if (!FLOW.wind.length && !FLOW.cur.length) flowCounts();
+    flowStart();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 비 레이어 (RainViewer, 키 없음)
+   *   최근 1시간대 레이더 프레임을 겹쳐 두고 0.7초 간격으로 돌려 재생한다.
+   *   바람 파티클은 이 레이어 위에 그려지므로 레이더가 켜져도 흐름이 보인다.
+   * ------------------------------------------------------------------ */
+  const RAIN_FRAMES = 4;
+  const RAIN_TICK = 700;
+  const RAIN_OPACITY = 0.55;
+  let rainFrames = [];
+  let rainIdx = 0;
+  let rainPlay = null;
+  let rainSeq = 0;
+
+  function clearRainFrames() {
+    rainSeq++;
+    rainFrames.forEach((f) => { if (map && map.hasLayer(f.layer)) map.removeLayer(f.layer); });
+    rainFrames = [];
+    rainIdx = 0;
+  }
+
+  function applyRainFrame() {
+    rainFrames.forEach((f, i) => f.layer.setOpacity(i === rainIdx ? RAIN_OPACITY : 0));
+  }
+
+  function startRainPlay() {
+    if (rainPlay || !state.layers.rain || rainFrames.length < 2 || document.hidden) return;
+    rainPlay = setInterval(() => {
+      rainIdx = (rainIdx + 1) % rainFrames.length;
+      applyRainFrame();
+    }, RAIN_TICK);
+  }
+
+  function stopRainPlay() {
+    if (rainPlay) { clearInterval(rainPlay); rainPlay = null; }
+  }
+
   async function refreshRain() {
     if (!state.layers.rain) return;
+    const seq = rainSeq;
     try {
       const res = await fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-store' });
       if (!res.ok) throw new Error('rain ' + res.status);
       const d = await res.json();
-      const frames = (d.radar && d.radar.past) || [];
-      const frame = frames[frames.length - 1];
-      if (!frame) throw new Error('no radar frame');
-      if (rainLayer) { map.removeLayer(rainLayer); rainLayer = null; }
-      rainLayer = L.tileLayer(`https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, {
-        opacity: 0.55, maxZoom: 18, zIndex: 3, attribution: 'Radar &copy; RainViewer'
-      }).addTo(map);
+      const past = (d.radar && d.radar.past) || [];
+      if (!past.length) throw new Error('no radar frame');
+      if (seq !== rainSeq || !state.layers.rain) return; // 그새 끄거나 새로 받았다
+      const use = past.slice(-RAIN_FRAMES);
+      rainFrames.forEach((f) => { if (map.hasLayer(f.layer)) map.removeLayer(f.layer); });
+      rainFrames = [];
+      use.forEach((f, i) => {
+        const lyr = L.tileLayer(`https://tilecache.rainviewer.com${f.path}/256/{z}/{x}/{y}/2/1_1.png`, {
+          opacity: 0, maxZoom: 18, zIndex: 3, className: 'rain-frame',
+          attribution: i === 0 ? 'Radar &copy; RainViewer' : ''
+        }).addTo(map);
+        rainFrames.push({ layer: lyr, time: f.time });
+      });
+      rainIdx = rainFrames.length - 1; // 최신 프레임부터
+      applyRainFrame();
+      startRainPlay();
     } catch (e) {
       toast('레이더 영상을 불러오지 못했어요');
       state.layers.rain = false;
@@ -522,8 +949,9 @@
   }
 
   function toggleRain(on) {
+    stopRainPlay();
     if (!on) {
-      if (rainLayer) { map.removeLayer(rainLayer); rainLayer = null; }
+      clearRainFrames();
       if (rainTimer) { clearInterval(rainTimer); rainTimer = null; }
       return;
     }
@@ -658,6 +1086,7 @@
     renderChart();
     updateMarkers();
     drawVectors();
+    flowSync(); // 그 시간대의 풍향·풍속으로 파티클 흐름을 바로 바꾼다
     if (state.sheetOpen) renderSheet();
   }
 
@@ -918,6 +1347,7 @@
     renderChart();
     updateMarkers();
     drawVectors();
+    flowSync();
     if (state.sheetOpen) renderSheet();
   }
 
@@ -1021,12 +1451,49 @@
       renderAll();
       load(true);
     }, 15 * 60000);
-    window.addEventListener('orientationchange', () => setTimeout(() => { map.invalidateSize(); resizeCanvas(); drawVectors(); }, 300));
+    window.addEventListener('orientationchange', () => setTimeout(() => {
+      map.invalidateSize();
+      resizeCanvas();
+      drawVectors();
+      flowRebuild(true);
+    }, 300));
+
+    // 탭이 가려지면 애니메이션과 레이더 재생을 멈춰 배터리·CPU를 아낀다
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        flowStop();
+        stopRainPlay();
+      } else {
+        flowStart();
+        startRainPlay();
+      }
+    });
+  }
+
+  /** 테스트·디버깅용: 선택 시각·좌표의 흐름 벡터(m/s) */
+  function fieldAt(lat, lon) {
+    const samples = FLOW.samples && (FLOW.samples.wind.length || FLOW.samples.cur.length)
+      ? FLOW.samples : flowSamples();
+    const wv = sampleVec(samples.wind, lat, lon, { u: 0, v: 0, spd: 0 });
+    const cv = sampleVec(samples.cur, lat, lon, { u: 0, v: 0, spd: 0 });
+    const toward = (v) => (Math.atan2(v.u, v.v) * 180 / Math.PI + 360) % 360;
+    return {
+      wind: { u: wv.u, v: wv.v, spd: wv.spd, toward: toward(wv) },
+      cur: { u: cv.u, v: cv.v, spd: cv.spd, toward: toward(cv) }
+    };
   }
 
   window.DKApp = {
     POINTS, state,
-    _test: { pointAt, fishingScore, multeForDate, absIndex, C }
+    _test: { pointAt, fishingScore, multeForDate, absIndex, fieldAt, C },
+    _fx: {
+      state: () => ({
+        running: FLOW.running, paused: FLOW.paused, fps: FLOW.fps,
+        wind: FLOW.wind.length, cur: FLOW.cur.length,
+        w: FLOW.w, h: FLOW.h
+      }),
+      fieldAt
+    }
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

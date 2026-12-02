@@ -72,6 +72,8 @@ b, strong { font-weight: 800; }
 .leaflet-control-zoom a { width: 32px !important; height: 32px !important; line-height: 32px !important; color: var(--ink) !important; }
 
 .vector-layer { position: absolute; inset: 0; pointer-events: none; z-index: 420; }
+.flow-layer { position: absolute; inset: 0; pointer-events: none; z-index: 415; }
+.rain-frame { transition: opacity .35s ease; }
 
 /* ------------------------------- 카드 공통 ------------------------------- */
 .card {
