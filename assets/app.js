@@ -1,5 +1,5 @@
 /*!
- * DK날씨정보 — app.js
+ * 해운대 루어낚시 — app.js
  * 부산 낚시 포인트 날씨·바다·물때 대시보드 (API 키 없음)
  */
 (function () {
@@ -1217,7 +1217,7 @@
               <span class="cmp-score ${c.score >= 75 ? 'good' : c.score >= 55 ? 'mid' : 'bad'}">${c.label} ${c.score}</span>
             </button>`).join('')}
         </div>
-        <p class="fine">점수는 바람·너울·물살·기압·강수로 계산한 DK 자체 지수입니다.</p>
+        <p class="fine">점수는 바람·너울·물살·기압·강수로 계산한 자체 지수입니다.</p>
       </section>
 
       <section class="block">
