@@ -726,16 +726,18 @@
       const lun = C.solarToLunar(lp.y, lp.m, lp.d);
       const mul = C.multeOf(lun.day);
       const f = state.forecast[state.sel];
-      let maxW = 0, maxWave = 0, rainMax = 0;
+      let maxW = 0, maxWave = 0, rainMax = 0, hours = 0;
       for (let i = 0; i < f.time.length; i++) {
         const tp = C.kstParts(f.time[i]);
         if (tp.y === lp.y && tp.m === lp.m && tp.d === lp.d) {
-          if (f.wind[i] > maxW) maxW = f.wind[i];
+          hours++;
+          if (f.wind[i] != null && f.wind[i] > maxW) maxW = f.wind[i];
           const mv = state.marine[state.sel].wave[i];
-          if (mv > maxWave) maxWave = mv;
+          if (mv != null && mv > maxWave) maxWave = mv;
           if (f.rainProb[i] > rainMax) rainMax = f.rainProb[i];
         }
       }
+      if (!hours) continue; // 예보가 없는 날은 표에서 제외
       const cond = maxWave > 1.2 || maxW > 9 ? '주의' : maxWave > 0.7 || maxW > 6 ? '보통' : '좋음';
       rows.push(`<tr>
         <td class="d">${C.dayLabel(day0)}</td>
@@ -807,7 +809,7 @@
       </section>
 
       <section class="block">
-        <h3>7일 물때 · 바람 · 너울</h3>
+        <h3>주간 물때 · 바람 · 너울 <span class="h3-sub">7일 예보</span></h3>
         <div class="table-wrap">
           <table class="wk">
             <thead><tr><th>날짜</th><th>물때</th><th>만조 / 간조</th><th>바람</th><th>파고</th><th>판정</th></tr></thead>
