@@ -719,7 +719,7 @@
     const rows = [];
     for (let d = 0; d < 7; d++) {
       const day0 = C.kstDate(C.kstParts(snap.time).y, C.kstParts(snap.time).m, C.kstParts(snap.time).d + d, 0, 0);
-      const ex = C.tideExtremes(day0, new Date(day0.getTime() + 86400000), p.tide, 10);
+      const ex = C.tideExtremes(day0, new Date(day0.getTime() + 86400000), p.tide, 5);
       const hi = ex.filter((e) => e.type === 'H').map((e) => C.hhmm(e.time));
       const lo = ex.filter((e) => e.type === 'L').map((e) => C.hhmm(e.time));
       const lp = C.kstParts(day0);
