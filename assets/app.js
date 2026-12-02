@@ -72,14 +72,22 @@
   /* ------------------------------------------------------------------ *
    * 시간 유틸
    * ------------------------------------------------------------------ */
-  const parseTime = (s) => new Date(s + ':00+09:00');
+  const parseTime = (v) => {
+    if (v instanceof Date) return v;
+    if (typeof v === 'number') return new Date(v);
+    const s = String(v);
+    if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s)) return new Date(s);
+    return new Date(s + ':00+09:00');
+  };
 
   function fmtDateTime(d) {
+    if (!(d instanceof Date) || isNaN(d.getTime())) return '--';
     const p = C.kstParts(d);
     return `${p.m}/${p.d}(${['일','월','화','수','목','금','토'][p.wd]}) ${p.h}시`;
   }
 
   function fmtShort(d) {
+    if (!(d instanceof Date) || isNaN(d.getTime())) return '--';
     const p = C.kstParts(d);
     return `${p.m}/${p.d} ${C.pad2(p.h)}시`;
   }
@@ -153,7 +161,7 @@
     });
   }
 
-  const CACHE_KEY = 'dk-weather-cache-v3';
+  const CACHE_KEY = 'dk-weather-cache-v4';
 
   function saveCache() {
     try {
@@ -527,6 +535,7 @@
    * 상단 요약 카드
    * ------------------------------------------------------------------ */
   function multeForDate(date) {
+    if (!date || isNaN(date.getTime())) return { lunar: { month: 0, day: 0 }, multe: { name: '--', strength: '--', rank: 0 } };
     const p = C.kstParts(date);
     const lunar = C.solarToLunar(p.y, p.m, p.d);
     return { lunar, multe: C.multeOf(lunar.day) };
