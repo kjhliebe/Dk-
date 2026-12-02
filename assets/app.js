@@ -30,9 +30,18 @@
     { id: 'dongbaek', name: '동백섬', full: '동백섬 · 남천', lat: 35.1535, lon: 129.1520,
       sea: [35.1150, 129.1450], seaBearing: 175, tide: { ampScale: 0.87, offsetMin: 12 },
       note: '동백섬 남단, 남향 바다' },
-    { id: 'taejongdae', name: '태종대', full: '태종대 · 영도', lat: 35.0520, lon: 129.0870,
+    { id: 'mmk', name: '해양박물관', full: '국립해양박물관 · 영도 동삼동', lat: 35.0785, lon: 129.0803,
+      sea: [35.0853, 129.1030], seaBearing: 70, tide: { ampScale: 0.93, offsetMin: 8 },
+      note: '동삼동 매립지 해안, 동북동향 외해' },
+    { id: 'hari', name: '하리선착장', full: '하리선착장 · 영도 동삼동', lat: 35.0698, lon: 129.0811,
+      sea: [35.0651, 129.1135], seaBearing: 100, tide: { ampScale: 0.94, offsetMin: 7 },
+      note: '하리항 방파제, 동향 외해' },
+    { id: 'taejongdae', name: '태종대', full: '태종대 · 영도 남단', lat: 35.0520, lon: 129.0870,
       sea: [35.0100, 129.0700], seaBearing: 185, tide: { ampScale: 0.95, offsetMin: 5 },
       note: '영도 남단 절벽, 남향 외해' },
+    { id: 'dbp', name: '부산 동방파제', full: '부산 동방파제 · 감천항', lat: 35.0522, lon: 129.0115,
+      sea: [35.0330, 128.9965], seaBearing: 215, tide: { ampScale: 1.06, offsetMin: -4 },
+      note: '감천항 동방파제, 남서향 외해' },
     { id: 'dadaepo', name: '다대포', full: '다대포', lat: 35.0430, lon: 128.9660,
       sea: [35.0050, 128.9200], seaBearing: 210, tide: { ampScale: 1.10, offsetMin: -8 },
       note: '낙동강 하구, 남서향 넓은 갯벌' }
@@ -162,7 +171,7 @@
     });
   }
 
-  const CACHE_KEY = 'dk-weather-cache-v4';
+  const CACHE_KEY = 'dk-weather-cache-v5';
 
   function saveCache() {
     try {
@@ -180,6 +189,8 @@
       if (!raw) return false;
       const d = JSON.parse(raw);
       if (!d || !d.forecast || !d.marine) return false;
+      // 포인트가 늘거나 줄면 예전 캐시는 지점 순서가 어긋나므로 버린다
+      if (d.forecast.length !== POINTS.length || d.marine.length !== POINTS.length) return false;
       if (Date.now() - d.t > 1000 * 60 * 60 * 3) return false;
       state.forecast = d.forecast.map((f) => ({ ...f, time: f.time.map(parseTime) }));
       state.marine = d.marine.map((m) => ({ ...m, time: m.time.map(parseTime) }));
@@ -525,7 +536,7 @@
   /* ------------------------------------------------------------------ *
    * 흐름 애니메이션 — 바람 · 해류 파티클
    *
-   *  · 지점 7곳의 풍향·풍속(해류는 유향·유속)을 거리 가중(IDW)으로 보간해
+   *  · 지점 10곳의 풍향·풍속(해류는 유향·유속)을 거리 가중(IDW)으로 보간해
    *    화면 어디서든 흐름 벡터를 얻는다.
    *  · 파티클은 화면 좌표로 흐르고, 최근 위치 배열로 꼬리 잔상을 그린다.
    *  · 속도는 실제 초 단위(dt)로 적분하므로 시간 슬라이더를 움직이면

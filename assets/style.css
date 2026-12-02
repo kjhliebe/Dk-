@@ -282,6 +282,10 @@ button:focus-visible, .chip:focus-visible, .layer:focus-visible { outline: 2px s
 .zoom-mini .pm[data-i="2"]:not(.sel) { transform: translate(27px, -33px); }
 .zoom-mini .pm[data-i="3"]:not(.sel) { transform: translate(9px, -15px); }
 .zoom-mini .pm[data-i="4"]:not(.sel) { transform: translate(-17px, 3px); }
+/* 영도 동삼동 권역(해양박물관·하리·태종대)은 1km 안쪽에 몰려 있어 부챗살로 벌린다 */
+.zoom-mini .pm[data-i="5"]:not(.sel) { transform: translate(-19px, -15px); }
+.zoom-mini .pm[data-i="6"]:not(.sel) { transform: translate(17px, -7px); }
+.zoom-mini .pm[data-i="7"]:not(.sel) { transform: translate(-5px, 17px); }
 .pm-temp { font-size: 12px; font-weight: 900; letter-spacing: -.5px; color: var(--ink); }
 .pm-arrow {
   position: absolute; left: 50%; top: 50%; width: 2px; height: 22px;
