@@ -556,7 +556,7 @@
     last: 0, acc: 0,
     frames: 0, msAcc: 0, fps: 0, degrade: 0
   };
-  const SEA_LL = POINTS.map((p) => p.sea);
+  const SEA_LL = POINTS.map((p) => ({ lat: p.sea[0], lon: p.sea[1], bearing: p.seaBearing }));
   const _vec = { u: 0, v: 0, spd: 0 };
 
   /** 두 벡터장 표본을 거리 가중(1/d²)으로 보간 */
@@ -641,16 +641,17 @@
     resetParticle(p);
   }
 
-  /** 해수 예보 지점 주변 바다에 뿌린다(육지로는 해류를 그리지 않는다) */
+  /** 해수 예보 지점에서 바다 쪽으로 뿌린다(육지로는 해류를 그리지 않는다) */
   function respawnCur(p) {
     const proj = FLOW.proj;
     if (!proj) return respawnWind(p);
     for (let k = 0; k < 5; k++) {
       const s = SEA_LL[(Math.random() * SEA_LL.length) | 0];
-      const ang = Math.random() * Math.PI * 2;
-      const rad = Math.sqrt(Math.random()) * 0.058;
-      const lat = s[0] + Math.sin(ang) * rad * 0.8;
-      const lon = s[1] + Math.cos(ang) * rad;
+      // 해안 정면(seaBearing) ±50° 안쪽, 지점에서 6km 이내
+      const brng = (s.bearing + (Math.random() - 0.5) * 100) * Math.PI / 180;
+      const rad = Math.sqrt(Math.random()) * 0.055;
+      const lat = s.lat + Math.cos(brng) * rad;
+      const lon = s.lon + (Math.sin(brng) * rad) / Math.cos(s.lat * Math.PI / 180);
       const x = (lon - proj.lon0) / proj.dLon;
       const y = (lat - proj.lat0) / proj.dLat;
       if (x > -20 && x < FLOW.w + 20 && y > -20 && y < FLOW.h + 20) {
