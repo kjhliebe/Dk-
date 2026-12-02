@@ -1371,6 +1371,19 @@
     });
   }
 
+  function initCctv() {
+    const modal = document.getElementById('cctvModal');
+    const btn = document.getElementById('btnCctv');
+    if (!modal || !btn) return;
+    btn.addEventListener('click', () => modal.classList.add('show'));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal || e.target.closest('[data-close]')) modal.classList.remove('show');
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') modal.classList.remove('show');
+    });
+  }
+
   function initEvents() {
     document.getElementById('btnRefresh').addEventListener('click', () => load(true));
     document.getElementById('range').addEventListener('input', (e) => setHour(Number(e.target.value)));
@@ -1451,6 +1464,7 @@
     buildChart();
     initEvents();
     initInfo();
+    initCctv();
     initDrag();
     const hadCache = loadCache();
     if (hadCache) {

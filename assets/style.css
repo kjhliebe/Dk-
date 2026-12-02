@@ -195,6 +195,14 @@ b, strong { font-weight: 800; }
 .layer.on { background: var(--sea-d); color: #fff; }
 .layer.detail { background: #fff; color: var(--sea-d); margin-left: auto; }
 .layer:active { transform: scale(.97); }
+.layer.cctv {
+  margin-left: auto; background: var(--ink); color: #fff;
+  border-color: rgba(255, 255, 255, .16); padding-right: 11px;
+}
+.layer.cctv .live {
+  width: 6px; height: 6px; border-radius: 50%; background: #ff5a4d;
+  box-shadow: 0 0 0 2px rgba(255, 90, 77, .26);
+}
 
 /* ------------------------------- 타임라인 ------------------------------- */
 .timeline {
@@ -446,6 +454,20 @@ button:focus-visible, .chip:focus-visible, .layer:focus-visible { outline: 2px s
 .modal-body h4 { font-size: 12.5px; font-weight: 900; margin: 12px 0 5px; color: var(--ink); }
 .modal-body ul { margin: 0; padding-left: 16px; }
 .modal-body li { margin-bottom: 4px; }
+.cctv-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 12px; }
+.cctv-item {
+  display: flex; align-items: center; gap: 10px; padding: 11px 12px;
+  border: 1px solid var(--line); border-radius: 12px; background: #f7fbfd;
+  text-decoration: none; color: var(--ink);
+}
+.cctv-item:active { background: #edf5fa; transform: scale(.985); }
+.cctv-nm { flex: 0 0 auto; min-width: 46px; font-size: 14px; font-weight: 900; }
+.cctv-sub {
+  flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cctv-go { flex: 0 0 auto; font-size: 11.5px; font-weight: 800; color: var(--sea); }
+.cctv-note { font-size: 11px; color: var(--muted); line-height: 1.5; }
 
 .noscript { position: absolute; inset: 0; display: grid; place-items: center; background: #fff; z-index: 2000; }
 

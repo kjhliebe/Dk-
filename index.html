@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d6fa8'/%3E%3Cpath d='M14 40c8-14 28-14 36 0' stroke='%23fff' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='24' r='4' fill='%23ffd24a'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="assets/leaflet.css" />
-<link rel="stylesheet" href="assets/style.css?v=20261202d" />
+<link rel="stylesheet" href="assets/style.css?v=20261202e" />
 </head>
 <body>
 <div id="app" class="app">
@@ -77,6 +77,10 @@
     </button>
     <button class="layer" data-layer="rain">
       <svg viewBox="0 0 24 24" width="15" height="15"><path d="M7 15a4 4 0 0 1 .6-7.96A5.5 5.5 0 0 1 18 9.5a3.5 3.5 0 0 1 0 5.5M8 19l-1 2M12 19l-1 2M16 19l-1 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>비
+    </button>
+    <button class="layer cctv" id="btnCctv" aria-haspopup="dialog" aria-controls="cctvModal" title="부산 안전도시 CCTV">
+      <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 8h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM14 11l5-3v8l-5-3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>CCTV
+      <i class="live" aria-hidden="true"></i>
     </button>
   </div>
 
@@ -149,10 +153,43 @@
   </div>
 
   <noscript><div class="noscript">자바스크립트를 켜야 지도와 예보가 보입니다.</div></noscript>
+
+  <!-- CCTV 모달 -->
+  <div class="modal" id="cctvModal" role="dialog" aria-modal="true" aria-labelledby="cctvTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="cctvTitle">부산 안전도시 CCTV</h3>
+        <button class="icon-btn" data-close aria-label="닫기">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p>부산시 안전도시의 실시간 CCTV입니다. 항목을 누르면 새 창에서 영상이 열립니다.</p>
+        <div class="cctv-list">
+          <a class="cctv-item" href="https://safecity.busan.go.kr/#/cctv?cnt=1&amp;cctv_cd=00-800-0178&amp;sensorName=%28%EC%9E%AC%EB%82%9C%29%EB%AF%B8%ED%8F%AC%EB%B0%A9%ED%8C%8C%EC%A0%9C_%EA%B3%A0" target="_blank" rel="noopener">
+            <span class="cctv-nm">미포</span><span class="cctv-sub">(재난)미포방파제_고</span><span class="cctv-go">열기 ↗</span>
+          </a>
+          <a class="cctv-item" href="https://safecity.busan.go.kr/#/cctv?cnt=1&amp;cctv_cd=00-800-0181&amp;sensorName=%28%EC%9E%AC%EB%82%9C%29%EA%B5%AC%EB%8D%95%ED%8F%AC%EB%B0%A9%ED%8C%8C%EC%A0%9C_%EA%B3%A02" target="_blank" rel="noopener">
+            <span class="cctv-nm">구덕포</span><span class="cctv-sub">(재난)구덕포방파제_고2</span><span class="cctv-go">열기 ↗</span>
+          </a>
+          <a class="cctv-item" href="https://safecity.busan.go.kr/#/cctv?cnt=1&amp;cctv_cd=00-800-0068&amp;sensorName=%EB%82%A8%EA%B5%AC_%EC%9A%A9%ED%98%B8%EB%A7%8C%EB%A7%A4%EB%A6%BD%EB%B6%80%EB%91%90" target="_blank" rel="noopener">
+            <span class="cctv-nm">더블유</span><span class="cctv-sub">남구_용호만매립부두</span><span class="cctv-go">열기 ↗</span>
+          </a>
+          <a class="cctv-item" href="https://safecity.busan.go.kr/#/cctv?cnt=1&amp;cctv_cd=00-800-0156&amp;sensorName=%EC%98%81%EB%8F%84%EA%B5%AC_%EC%A4%91%EB%A6%AC%EB%B0%A9%ED%8C%8C%EC%A0%9C" target="_blank" rel="noopener">
+            <span class="cctv-nm">중리</span><span class="cctv-sub">영도구_중리방파제</span><span class="cctv-go">열기 ↗</span>
+          </a>
+          <a class="cctv-item" href="https://safecity.busan.go.kr/#/cctv?cnt=1&amp;cctv_cd=00-800-0141&amp;sensorName=%EC%84%9C%EA%B5%AC_%EC%95%94%EB%82%A8%EA%B3%B5%EC%9B%90" target="_blank" rel="noopener">
+            <span class="cctv-nm">암남</span><span class="cctv-sub">서구_암남공원</span><span class="cctv-go">열기 ↗</span>
+          </a>
+        </div>
+        <p class="cctv-note">영상은 부산광역시 안전도시(safecity.busan.go.kr)에서 제공하며, 한 번에 15초 정도 재생된 뒤 자동으로 멈춥니다. 화면 안의 새로고침으로 다시 볼 수 있습니다.</p>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script src="assets/leaflet.js"></script>
-<script src="assets/core.js?v=20261202d"></script>
-<script src="assets/app.js?v=20261202d"></script>
+<script src="assets/core.js?v=20261202e"></script>
+<script src="assets/app.js?v=20261202e"></script>
 </body>
 </html>
