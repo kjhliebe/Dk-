@@ -754,7 +754,7 @@
       </section>
 
       <section class="block">
-        <h3>지금 뒷바람 되는 포인트 <span class="h3-sub">${backNow.length}곳</span></h3>
+        <h3>포인트 바람 비교 <span class="h3-sub">뒷바람 ${backNow.length}곳 · 전체 ${compare.length}곳</span></h3>
         <div class="cmp">
           ${compare.map((c) => `
             <button class="cmp-row ${c.i === state.sel ? 'on' : ''}" data-i="${c.i}">
@@ -840,7 +840,7 @@
     const line = pts.map(([m, h], i) => (i === 0 ? 'M' : 'L') + x(m).toFixed(1) + ' ' + y(h).toFixed(1)).join(' ');
     const area = line + ` L ${W} ${H - padB} L 0 ${H - padB} Z`;
 
-    const ex = C.tideExtremes(day0, new Date(day0.getTime() + 86400000), adjust, 10);
+    const ex = C.tideExtremes(day0, new Date(day0.getTime() + 86400000), adjust, 5);
     const marks = ex.map((e) => {
       const m = (e.time.getTime() - day0.getTime()) / 60000;
       return `<g><circle cx="${x(m).toFixed(1)}" cy="${y(e.height).toFixed(1)}" r="3" class="tide-dot ${e.type === 'H' ? 'h' : 'l'}"/>
